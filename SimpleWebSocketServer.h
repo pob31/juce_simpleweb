@@ -39,6 +39,11 @@ public:
 
 	juce::CriticalSection serverLock;
 
+	/// @brief Asked for every WebSocket handshake, with the request's header fields, before the 101 is written.
+	/// Return false to refuse it: the client reads 403 and no connection is opened. Left unset, every handshake is
+	/// accepted, as before. Set it before start(); it is called on the server's thread.
+	std::function<bool(const SimpleWeb::CaseInsensitiveMultimap& requestHeader)> acceptHandshake;
+
 	void start(int port = 8080, const juce::String& wsSuffix = "", const juce::String& _localAddress = "", bool allowAddressReuse = false);
 
 	virtual void send(const juce::String& message) {}

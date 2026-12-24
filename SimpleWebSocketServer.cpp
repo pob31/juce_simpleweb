@@ -236,6 +236,16 @@ void SimpleWebSocketServer::initServer()
 		wsEndpoint.on_error = std::bind(&SimpleWebSocketServer::onErrorCallback, this, std::placeholders::_1, std::placeholders::_2);
 		wsEndpoint.on_open = std::bind(&SimpleWebSocketServer::onNewConnectionCallback, this, std::placeholders::_1);
 		wsEndpoint.on_close = std::bind(&SimpleWebSocketServer::onConnectionCloseCallback, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
+		wsEndpoint.on_handshake = [this](std::shared_ptr<WsServer::Connection> connection, SimpleWeb::CaseInsensitiveMultimap&)
+		{
+			return acceptHandshake && !acceptHandshake(connection->header)
+				? SimpleWeb::StatusCode::client_error_forbidden
+				: SimpleWeb::StatusCode::information_switching_protocols;
+		};
+
+		// A request that fails half way is the client's loss, never the server's: with no handler set, an error
+		// path that calls on_error unguarded throws std::bad_function_call out of the io service's run().
+		http->on_error = [](std::shared_ptr<HttpServer::Request>, const SimpleWeb::error_code&) {};
 
 		http->config.timeout_request = 1;
 		http->config.timeout_content = 300;
@@ -602,6 +612,14 @@ void SecureWebSocketServer::initServer()
 		wsEndpoint.on_error = std::bind(&SecureWebSocketServer::onErrorCallback, this, std::placeholders::_1, std::placeholders::_2);
 		wsEndpoint.on_open = std::bind(&SecureWebSocketServer::onNewConnectionCallback, this, std::placeholders::_1);
 		wsEndpoint.on_close = std::bind(&SecureWebSocketServer::onConnectionCloseCallback, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
+		wsEndpoint.on_handshake = [this](std::shared_ptr<WssServer::Connection> connection, SimpleWeb::CaseInsensitiveMultimap&)
+		{
+			return acceptHandshake && !acceptHandshake(connection->header)
+				? SimpleWeb::StatusCode::client_error_forbidden
+				: SimpleWeb::StatusCode::information_switching_protocols;
+		};
+
+		http->on_error = [](std::shared_ptr<HttpsServer::Request>, const SimpleWeb::error_code&) {};
 
 		http->config.timeout_request = 1;
 		http->config.timeout_content = 2;

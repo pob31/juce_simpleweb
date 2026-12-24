@@ -675,7 +675,7 @@ namespace SimpleWeb {
 										return;
 									if (!ec)
 										read_chunked_transfer_encoded(session, chunk_size_streambuf);
-									else
+									else if (this->on_error)
 										this->on_error(session->request, ec);
 								});
 							}
@@ -694,7 +694,7 @@ namespace SimpleWeb {
 								return;
 							if (!ec)
 								read_chunked_transfer_encoded(session, chunk_size_streambuf);
-							else
+							else if (this->on_error)
 								this->on_error(session->request, ec);
 						});
 					}
