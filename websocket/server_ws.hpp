@@ -107,6 +107,9 @@ namespace SimpleWeb {
       Mutex timer_mutex;
       std::unique_ptr<asio::steady_timer> timer GUARDED_BY(timer_mutex);
 
+      /// Runs from send_close: how long the other end has to answer it.
+      std::unique_ptr<asio::steady_timer> close_timer GUARDED_BY(timer_mutex);
+
       std::atomic<bool> closed;
 
       asio::ip::tcp::endpoint endpoint; // The endpoint is read in SocketServer::write_handshake and must be stored so that it can be read reliably in all handlers, including on_error
@@ -146,6 +149,28 @@ namespace SimpleWeb {
           }
           catch(...) {
           }
+        }
+      }
+
+      /// Ends the connection if it is still there a while after a close frame was queued.
+      /// The other end answers a close with its own, and that is what ends the connection.
+      /// One that is asleep, or gone without a word, neither reads the frame nor answers:
+      /// its socket, and everything queued for it, stayed for as long as the system kept
+      /// the TCP connection. RFC 6455 7.1.1 lets a server close it. The read then fails,
+      /// and the connection ends through on_error as any that breaks does.
+      void close_unless_answered(long seconds) noexcept {
+        try {
+          LockGuard lock(timer_mutex);
+          close_timer = make_steady_timer(*socket, std::chrono::seconds(seconds));
+          std::weak_ptr<Connection> connection_weak(this->shared_from_this());
+          close_timer->async_wait([connection_weak](const error_code &ec) {
+            if(!ec) {
+              if(auto connection = connection_weak.lock())
+                connection->close();
+            }
+          });
+        }
+        catch(...) {
         }
       }
 
@@ -259,6 +284,8 @@ namespace SimpleWeb {
 
         // fin_rsv_opcode=136: message close
         send(std::move(send_stream), std::move(callback), 136);
+
+        close_unless_answered(5);
       }
 
       const asio::ip::tcp::endpoint &remote_endpoint() const noexcept {
